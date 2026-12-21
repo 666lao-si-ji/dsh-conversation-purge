@@ -1,0 +1,3 @@
+- insert:
+    - id: conversation-purge
+      name: dsh-conversation-purge

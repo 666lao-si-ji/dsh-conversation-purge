@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Conversation Purge",
+    "description": "Adds two actions to every conversation's … menu — Delete (move to recycle bin) and Delete conversation permanently — plus two separate rows at the sidebar foot: Batch delete above and Recycle bin below, each opening its own dialog. The recycle bin has a configurable retention period (hours/days), restores items before expiry, and permanently purges them automatically when expired. Batch delete offers the same two modes. Logs, unshared attachments, caches, spill files and workspace records are cleaned; shared attachments are kept; running or busy conversations are refused."
+  }
+}
