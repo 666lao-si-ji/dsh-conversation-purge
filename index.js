@@ -20,11 +20,18 @@ function sendJson(response, status, payload) {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
+    'referrer-policy': 'no-referrer',
+    'cross-origin-resource-policy': 'same-origin',
   })
   response.end(JSON.stringify(payload))
 }
 
 async function readJsonBody(request) {
+  const declaredLength = Number(request.headers['content-length'])
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    throw new PurgeError(413, 'body-too-large', 'Request body is too large')
+  }
   const chunks = []
   let size = 0
   for await (const chunk of request) {
@@ -40,19 +47,31 @@ async function readJsonBody(request) {
   }
 }
 
-function ownerRequest(hctx, request, peer) {
+/**
+ * Owner-only, same-origin gate for the local management API.
+ *
+ * Missing Fetch Metadata is normal for non-browser clients and older engines,
+ * so only a present value is checked. A present Origin must always name the
+ * host origin. Destructive POSTs additionally require that provenance once
+ * the host exposes its own origin; this keeps a browser form or extension
+ * request from relying only on an ambient login cookie.
+ */
+export function ownerRequest(hctx, request, peer, { requireOrigin = false } = {}) {
   if (peer?.principal?.kind !== 'owner') return false
-  if (request.headers['sec-fetch-site'] === 'cross-site') return false
+  const fetchSite = String(request.headers['sec-fetch-site'] ?? '').trim().toLowerCase()
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return false
   const origin = request.headers.origin
+  const own = hctx.webServer?.getOrigin?.()
+  const hasOwnOrigin = typeof own === 'string' && own.length > 0
   if (typeof origin === 'string' && origin.length > 0) {
-    const own = hctx.webServer.getOrigin?.()
-    if (typeof own === 'string' && own.length > 0) {
-      try {
-        if (new URL(origin).origin !== new URL(own).origin) return false
-      } catch {
-        return false
-      }
+    if (!hasOwnOrigin) return false
+    try {
+      if (new URL(origin).origin !== new URL(own).origin) return false
+    } catch {
+      return false
     }
+  } else if (requireOrigin && hasOwnOrigin) {
+    return false
   }
   return true
 }
@@ -65,7 +84,7 @@ function fail(response, error) {
   sendJson(response, 500, {
     ok: false,
     code: 'internal-error',
-    message: error instanceof Error ? error.message : String(error),
+    message: 'The operation failed unexpectedly. Check the DSH log for details.',
   })
 }
 
@@ -107,8 +126,8 @@ export function apply(ctx, config = {}) {
       }
       const postHandler = (label, run) => async (request, response, peer) => {
         try {
-          if (!ownerRequest(hctx, request, peer)) return sendJson(response, 403, { ok: false, code: 'forbidden' })
           if (request.method !== 'POST') return sendJson(response, 405, { ok: false, code: 'method-not-allowed' })
+          if (!ownerRequest(hctx, request, peer, { requireOrigin: true })) return sendJson(response, 403, { ok: false, code: 'forbidden' })
           const contentType = String(request.headers['content-type'] ?? '').toLowerCase()
           if (!contentType.startsWith('application/json')) {
             return sendJson(response, 415, { ok: false, code: 'unsupported-media-type' })
@@ -146,8 +165,8 @@ export function apply(ctx, config = {}) {
           auth: 'required',
           handler: async (request, response, peer) => {
             try {
-              if (!ownerRequest(hctx, request, peer)) return sendJson(response, 403, { ok: false, code: 'forbidden' })
               if (request.method !== 'POST') return sendJson(response, 405, { ok: false, code: 'method-not-allowed' })
+              if (!ownerRequest(hctx, request, peer, { requireOrigin: true })) return sendJson(response, 403, { ok: false, code: 'forbidden' })
               const contentType = String(request.headers['content-type'] ?? '').toLowerCase()
               if (!contentType.startsWith('application/json')) {
                 return sendJson(response, 415, { ok: false, code: 'unsupported-media-type' })

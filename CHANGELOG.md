@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0 — 2026-12-22
+
+- Harden the local management bridge: reject same-site and cross-site Fetch Metadata, require a matching Origin on destructive POSTs whenever the host publishes its own origin, reject declared oversized bodies before buffering, and keep internal filesystem errors out of API responses.
+- Send no-referrer, same-origin resource, frame-denial and nosniff headers on management API responses.
+- Document which installed-plugin stores are covered, which are deliberately retained, and how to verify the release on Windows with DSH 0.3.0-rc.4.
+- Add authorization regression tests; existing 2.0.1 recycle-bin data and HTTP routes are unchanged.
+
 ## 2.0.1 — 2026-12-21
 
 - Split the footer actions into two stacked rows: **批量删除** above and **回收站** below.
