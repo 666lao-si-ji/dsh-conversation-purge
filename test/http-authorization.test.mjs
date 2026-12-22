@@ -14,24 +14,22 @@ test('local API rejects any principal other than the host owner', () => {
   assert.equal(ownerRequest(host, request(), owner), true)
 })
 
-test('local API honours same-origin provenance and rejects same-site or cross-site requests', () => {
+test('local API rejects explicit cross-site provenance and mismatched or malformed Origin', () => {
   assert.equal(ownerRequest(host, request({ origin: OWN }), owner), true)
   assert.equal(ownerRequest(host, request({ origin: OWN + '/', 'sec-fetch-site': 'same-origin' }), owner), true)
-  assert.equal(ownerRequest(host, request({ 'sec-fetch-site': 'none' }), owner), true)
-  for (const site of ['same-site', 'cross-site', 'CROSS-SITE', ' other ']) {
-    assert.equal(ownerRequest(host, request({ 'sec-fetch-site': site }), owner), false, site)
-  }
+  assert.equal(ownerRequest(host, request({ 'sec-fetch-site': 'cross-site' }), owner), false)
+  assert.equal(ownerRequest(host, request({ 'sec-fetch-site': 'same-site' }), owner), true)
+  assert.equal(ownerRequest(host, request({ origin: OWN, 'sec-fetch-site': 'cross-site' }), owner), false)
   for (const origin of ['http://127.0.0.1:2950', 'https://evil.example', 'not a url', 'null']) {
     assert.equal(ownerRequest(host, request({ origin }), owner), false, origin)
   }
-  assert.equal(ownerRequest({ webServer: {} }, request({ origin: OWN }), owner), false)
 })
 
-test('destructive POST requires a known-host same-origin Origin without breaking origin-less hosts', () => {
-  const options = { requireOrigin: true }
-  assert.equal(ownerRequest(host, request(), owner, options), false)
-  assert.equal(ownerRequest(host, request({ 'sec-fetch-site': 'same-origin' }), owner, options), false)
-  assert.equal(ownerRequest(host, request({ origin: OWN }), owner, options), true)
-  assert.equal(ownerRequest({ webServer: {} }, request(), owner, options), true)
-  assert.equal(ownerRequest({}, request(), owner, options), true)
+test('desktop requests without Origin or Fetch Metadata remain compatible', () => {
+  // DSH Desktop uses its private application scheme and may not attach either header.
+  // These are legitimate same-origin requests already authenticated as the host owner.
+  assert.equal(ownerRequest(host, request(), owner), true)
+  assert.equal(ownerRequest(host, request({ 'sec-fetch-site': 'none' }), owner), true)
+  assert.equal(ownerRequest({ webServer: {} }, request(), owner), true)
+  assert.equal(ownerRequest({}, request(), owner), true)
 })

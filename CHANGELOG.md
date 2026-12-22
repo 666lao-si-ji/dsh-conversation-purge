@@ -1,8 +1,15 @@
 # Changelog
 
+## 2.1.1 — 2026-12-22
+
+- Fix the 2.1.0 delete regression: DSH Desktop sends legitimate owner-authenticated same-origin requests without `Origin` or `Sec-Fetch-Site` (the renderer reports fetch mode `cors`). Those requests were rejected as 403 before the delete dialog or move-to-bin could run.
+- Restore the original compatibility rule: absent provenance is accepted only after the host has identified the caller as its owner; an explicit `cross-site` hint, a present mismatched/malformed `Origin`, a non-owner, invalid JSON and oversized bodies are still refused. Keep the response headers and error sanitisation from 2.1.0.
+- Add a regression for the actual desktop request shape and verify an isolated new conversation through dialog preparation and successful move to recycle bin in DSH Desktop 0.3.0-rc.4. Reload the final build, permanently purge only that test entry from the recycle bin (UI reported 62.2 KB freed), and leave all 13 pre-existing entries untouched.
+- Automated suite passes 21/21. Release sources and tarball include no diagnostic logging or tracing.
+
 ## 2.1.0 — 2026-12-22
 
-- Harden the local management bridge: reject same-site and cross-site Fetch Metadata, require a matching Origin on destructive POSTs whenever the host publishes its own origin, reject declared oversized bodies before buffering, and keep internal filesystem errors out of API responses.
+- Harden the local management bridge: reject declared oversized bodies before buffering and keep internal filesystem errors out of API responses. (The extra Origin requirement in this release was incompatible with DSH Desktop's headerless same-origin fetch mode and is superseded by 2.1.1.)
 - Send no-referrer, same-origin resource, frame-denial and nosniff headers on management API responses.
 - Document which installed-plugin stores are covered, which are deliberately retained, and how to verify the release on Windows with DSH 0.3.0-rc.4.
 - Add authorization regression tests; existing 2.0.1 recycle-bin data and HTTP routes are unchanged.

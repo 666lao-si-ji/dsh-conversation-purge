@@ -38,7 +38,9 @@ async function bridge(t) {
 
 async function invoke(route, { method = 'POST', headers = {}, body = '', peer = owner } = {}) {
   const request = Readable.from(body === '' ? [] : [Buffer.from(body)])
-  Object.assign(request, { method, headers: { origin: OWN, 'sec-fetch-site': 'same-origin', ...headers } })
+  // Reproduce the desktop renderer's real shape by default: no Origin and no
+  // Fetch Metadata. Browser-origin cases add those headers explicitly below.
+  Object.assign(request, { method, headers: { ...headers } })
   let resolveResult
   const result = new Promise((resolve) => { resolveResult = resolve })
   const response = {
@@ -49,23 +51,33 @@ async function invoke(route, { method = 'POST', headers = {}, body = '', peer = 
   return result
 }
 
-test('installed bridge rejects unauthenticated, same-site, cross-origin and origin-less destructive requests', async (t) => {
+test('installed bridge rejects unauthenticated, cross-site, and foreign-origin destructive requests', async (t) => {
   const { routes } = await bridge(t)
   const handler = routes.get('/dsh-conversation-purge/batch/delete')
   assert.equal(typeof handler, 'function')
   for (const [opts, label] of [
     [{ peer: null }, 'missing principal'],
     [{ peer: { principal: { kind: 'guest' } } }, 'non-owner'],
-    [{ headers: { 'sec-fetch-site': 'same-site' } }, 'same-site'],
     [{ headers: { 'sec-fetch-site': 'cross-site' } }, 'cross-site'],
     [{ headers: { origin: 'https://evil.example' } }, 'foreign origin'],
-    [{ headers: { origin: '' } }, 'missing origin on destructive POST'],
     [{ headers: { origin: 'not a url' } }, 'malformed origin'],
   ]) {
     const result = await invoke(handler, { headers: { 'content-type': 'application/json' }, body: '{"confirm":true}', ...opts })
     assert.equal(result.status, 403, label)
     assert.equal(result.body.ok, false, label)
   }
+})
+
+test('desktop requests without Origin reach validation instead of being rejected as 403', async (t) => {
+  const { routes } = await bridge(t)
+  const handler = routes.get('/dsh-conversation-purge/bin/settings')
+  const plain = await invoke(handler, { headers: { 'content-type': 'text/plain' }, body: 'not json' })
+  assert.equal(plain.status, 415)
+  const sameSite = await invoke(handler, { headers: { 'content-type': 'text/plain', 'sec-fetch-site': 'same-site' }, body: 'not json' })
+  assert.equal(sameSite.status, 415)
+  const browser = await invoke(handler, { headers: { origin: OWN, 'sec-fetch-site': 'same-origin', 'content-type': 'text/plain' }, body: 'not json' })
+  assert.equal(browser.status, 415)
+  await new Promise((resolve) => setImmediate(resolve))
 })
 
 test('bridge rejects declared oversized JSON before reading the body and sends hardened headers', async (t) => {

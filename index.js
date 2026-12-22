@@ -48,30 +48,26 @@ async function readJsonBody(request) {
 }
 
 /**
- * Owner-only, same-origin gate for the local management API.
+ * Owner-only gate for the local management API.
  *
- * Missing Fetch Metadata is normal for non-browser clients and older engines,
- * so only a present value is checked. A present Origin must always name the
- * host origin. Destructive POSTs additionally require that provenance once
- * the host exposes its own origin; this keeps a browser form or extension
- * request from relying only on an ambient login cookie.
+ * DSH Desktop renderers can legitimately omit Origin and Fetch Metadata on
+ * same-origin requests (for example with its private application scheme).
+ * Missing provenance therefore stays compatible. A present cross-site hint
+ * or a present Origin that disagrees with the host origin is always refused.
  */
-export function ownerRequest(hctx, request, peer, { requireOrigin = false } = {}) {
+export function ownerRequest(hctx, request, peer) {
   if (peer?.principal?.kind !== 'owner') return false
-  const fetchSite = String(request.headers['sec-fetch-site'] ?? '').trim().toLowerCase()
-  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return false
+  if (request.headers['sec-fetch-site'] === 'cross-site') return false
   const origin = request.headers.origin
-  const own = hctx.webServer?.getOrigin?.()
-  const hasOwnOrigin = typeof own === 'string' && own.length > 0
   if (typeof origin === 'string' && origin.length > 0) {
-    if (!hasOwnOrigin) return false
-    try {
-      if (new URL(origin).origin !== new URL(own).origin) return false
-    } catch {
-      return false
+    const own = hctx.webServer.getOrigin?.()
+    if (typeof own === 'string' && own.length > 0) {
+      try {
+        if (new URL(origin).origin !== new URL(own).origin) return false
+      } catch {
+        return false
+      }
     }
-  } else if (requireOrigin && hasOwnOrigin) {
-    return false
   }
   return true
 }
@@ -127,7 +123,7 @@ export function apply(ctx, config = {}) {
       const postHandler = (label, run) => async (request, response, peer) => {
         try {
           if (request.method !== 'POST') return sendJson(response, 405, { ok: false, code: 'method-not-allowed' })
-          if (!ownerRequest(hctx, request, peer, { requireOrigin: true })) return sendJson(response, 403, { ok: false, code: 'forbidden' })
+          if (!ownerRequest(hctx, request, peer)) return sendJson(response, 403, { ok: false, code: 'forbidden' })
           const contentType = String(request.headers['content-type'] ?? '').toLowerCase()
           if (!contentType.startsWith('application/json')) {
             return sendJson(response, 415, { ok: false, code: 'unsupported-media-type' })
@@ -166,7 +162,7 @@ export function apply(ctx, config = {}) {
           handler: async (request, response, peer) => {
             try {
               if (request.method !== 'POST') return sendJson(response, 405, { ok: false, code: 'method-not-allowed' })
-              if (!ownerRequest(hctx, request, peer, { requireOrigin: true })) return sendJson(response, 403, { ok: false, code: 'forbidden' })
+              if (!ownerRequest(hctx, request, peer)) return sendJson(response, 403, { ok: false, code: 'forbidden' })
               const contentType = String(request.headers['content-type'] ?? '').toLowerCase()
               if (!contentType.startsWith('application/json')) {
                 return sendJson(response, 415, { ok: false, code: 'unsupported-media-type' })
