@@ -1,6 +1,6 @@
 {
   "name": "dsh-conversation-purge",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Delete DSH conversations to a configurable recycle bin with restore and automatic expiry, or purge permanently, individually or in batches.",
   "license": "MIT",
   "author": "老司机 (666lao-si-ji)",
@@ -24,7 +24,7 @@
   ],
   "type": "module",
   "scripts": {
-    "test": "node --test test/purge.test.mjs test/http-authorization.test.mjs test/http-bridge.test.mjs"
+    "test": "node --test test/*.test.mjs"
   },
   "exports": {
     ".": "./index.js",
@@ -63,7 +63,7 @@
     }
   },
   "engines": {
-    "dsh": "^0.3.0-rc.4",
-    "node": ">=24"
+    "dsh": ">=0.4.0-rc.2 <0.5.0",
+    "node": ">=24.22.3"
   }
 }

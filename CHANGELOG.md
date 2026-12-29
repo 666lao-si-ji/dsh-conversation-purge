@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0 — 2026-12-29
+
+- Add DeepSeek Harness Desktop 0.4 support: `engines.dsh` is now `>=0.4.0-rc.2 <0.5.0` and Node is `>=24.22.3`. DSH 0.4's plugin manager rejected 2.1.1's old `^0.3.0-rc.4` engine declaration as incompatible before loading it.
+- Keep the existing recycle-bin, batch delete, owner-only HTTP authorization and desktop headerless same-origin behaviour; update the public compatibility statement and add manifest regression coverage.
+
 ## 2.1.1 — 2026-12-22
 
 - Fix the 2.1.0 delete regression: DSH Desktop sends legitimate owner-authenticated same-origin requests without `Origin` or `Sec-Fetch-Site` (the renderer reports fetch mode `cors`). Those requests were rejected as 403 before the delete dialog or move-to-bin could run.
