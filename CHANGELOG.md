@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — reliability and privacy repairs for 2.2.0
+
+- Quarantine unreadable/damaged recycle-bin manifests instead of silently hiding them: listed in `GET /bin` as `damaged`, never auto-deleted, explicit `bin-item-damaged` errors, healthy entries keep working; attachments are kept fail-closed and queued for retry while a damaged manifest exists.
+- Preserve damaged `pending.json` and `settings.json` in `quarantine/` with warnings. An unbackupable journal refuses permanent-delete writeback (`journal-unreadable`); damaged settings use a conservative 3650-day retention instead of the shorter 7-day default and refuse overwrite when backup fails (`settings-unreadable`).
+- Reconcile only this plugin's own `.restore-<sessionId>-<UUID>` crash leftovers.
+- The 30-second maintenance pass now also retries pending permanent deletions with bounded backoff (8 automatic attempts, 30s to 30m), serialized with every other manager operation and non-overlapping; startup grants one fresh pending attempt.
+- Legacy single-item manager and HTTP APIs now default `includeDescendants` to `false`, matching the batch/safe default.
+- With an `Origin` header present, a host with no published `getOrigin()` is rejected (fail-closed); headerless desktop requests remain compatible.
+- Redact local absolute paths from all API responses/errors while keeping diagnostic codes; add `redactLocalPaths` and `errorPayload` exports.
+- Restore all saved workspace memberships and restore archived and pinned flags together.
+- Add optional `forgetSessionHook` (plugin config module path or manager callback `onSessionsForgotten`) invoked with exact permanently-deleted session ids; hook failure/timeout reports `complete: false` with `hook-failed` and keeps the pending/bin item retryable.
+- Automated tests: 38 (22 existing + 16 regression tests in `test/repairs.test.mjs`), all using temporary fake fixtures.
+
 ## 2.2.0 — 2026-12-29
 
 - Add DeepSeek Harness Desktop 0.4 support: `engines.dsh` is now `>=0.4.0-rc.2 <0.5.0` and Node is `>=24.22.3`. DSH 0.4's plugin manager rejected 2.1.1's old `^0.3.0-rc.4` engine declaration as incompatible before loading it.

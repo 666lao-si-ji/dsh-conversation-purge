@@ -1,5 +1,5 @@
 /** Host half of dsh-conversation-purge: owner-only HTTP bridge over the purge manager. */
-import { createPurgeManager, PurgeError } from './purge.js'
+import { createPurgeManager, PurgeError, redactLocalPaths } from './purge.js'
 
 export const name = 'dsh-conversation-purge'
 
@@ -16,6 +16,7 @@ const MAX_BODY_BYTES = 64 * 1024
 const AUTO_PURGE_INTERVAL_MS = 30 * 1000
 
 function sendJson(response, status, payload) {
+  const safePayload = sanitizeForClient(payload)
   response.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
@@ -24,7 +25,24 @@ function sendJson(response, status, payload) {
     'referrer-policy': 'no-referrer',
     'cross-origin-resource-policy': 'same-origin',
   })
-  response.end(JSON.stringify(payload))
+  response.end(JSON.stringify(safePayload))
+}
+
+const PRESERVED_TEXT_KEYS = new Set(['title', 'rootTitle', 'fallbackTitle'])
+
+function sanitizeForClient(value, key = '') {
+  if (typeof value === 'string') {
+    return PRESERVED_TEXT_KEYS.has(key) ? value : redactLocalPaths(value)
+  }
+  if (Array.isArray(value)) return value.map((item) => sanitizeForClient(item))
+  if (value !== null && typeof value === 'object') {
+    const output = {}
+    for (const [childKey, childValue] of Object.entries(value)) {
+      output[childKey] = sanitizeForClient(childValue, childKey)
+    }
+    return output
+  }
+  return value
 }
 
 async function readJsonBody(request) {
@@ -60,28 +78,42 @@ export function ownerRequest(hctx, request, peer) {
   if (request.headers['sec-fetch-site'] === 'cross-site') return false
   const origin = request.headers.origin
   if (typeof origin === 'string' && origin.length > 0) {
-    const own = hctx.webServer.getOrigin?.()
-    if (typeof own === 'string' && own.length > 0) {
-      try {
-        if (new URL(origin).origin !== new URL(own).origin) return false
-      } catch {
-        return false
-      }
+    let own
+    try {
+      own = hctx?.webServer?.getOrigin?.()
+    } catch {
+      return false
+    }
+    // A request that carries an Origin cannot be compared when the host does
+    // not publish its own origin. Fail closed instead of accepting it blindly.
+    if (typeof own !== 'string' || own.length === 0) return false
+    try {
+      if (new URL(origin).origin !== new URL(own).origin) return false
+    } catch {
+      return false
     }
   }
   return true
 }
 
-function fail(response, error) {
+export function errorPayload(error) {
   if (error instanceof PurgeError) {
-    sendJson(response, error.status, { ok: false, code: error.code, message: error.message, ...error.details })
-    return
+    return sanitizeForClient({
+      ok: false,
+      code: error.code,
+      message: redactLocalPaths(error.message),
+      ...(error.details ?? {}),
+    })
   }
-  sendJson(response, 500, {
+  return {
     ok: false,
     code: 'internal-error',
     message: 'The operation failed unexpectedly. Check the DSH log for details.',
-  })
+  }
+}
+
+function fail(response, error) {
+  sendJson(response, error instanceof PurgeError ? error.status : 500, errorPayload(error))
 }
 
 export function apply(ctx, config = {}) {
@@ -146,7 +178,7 @@ export function apply(ctx, config = {}) {
               if (request.method !== 'GET') return sendJson(response, 405, { ok: false, code: 'method-not-allowed' })
               const url = new URL(request.url ?? '/', 'http://localhost')
               const sessionId = url.searchParams.get('sessionId') ?? ''
-              const includeDescendants = url.searchParams.get('includeDescendants') !== '0'
+              const includeDescendants = ['1', 'true'].includes(url.searchParams.get('includeDescendants') ?? '')
               const plan = await manager.inspect(sessionId, includeDescendants)
               sendJson(response, 200, plan)
             } catch (error) {
@@ -172,7 +204,7 @@ export function apply(ctx, config = {}) {
                 return sendJson(response, 400, { ok: false, code: 'confirmation-required' })
               }
               const sessionId = typeof body?.sessionId === 'string' ? body.sessionId : ''
-              const includeDescendants = body?.includeDescendants !== false
+              const includeDescendants = body?.includeDescendants === true
               const result = await manager.delete(sessionId, includeDescendants)
               sendJson(response, 200, result)
             } catch (error) {
@@ -226,17 +258,59 @@ export function apply(ctx, config = {}) {
           }),
         }),
       ]
-      const runScheduledCleanup = () => {
-        void manager.purgeExpired().catch((error) => {
-          hctx.logger?.warn?.('[dsh-conversation-purge] scheduled cleanup failed: %s', error instanceof Error ? error.message : String(error))
+      let maintenanceRunning = false
+      let disposed = false
+      const logPendingReport = (pending) => {
+        if (pending?.journalError) {
+          hctx.logger?.warn?.('[dsh-conversation-purge] pending queue unavailable: %s', pending.journalError.code ?? 'unreadable')
+        }
+        for (const warning of pending?.warnings ?? []) {
+          hctx.logger?.warn?.('[dsh-conversation-purge] pending queue notice: %s', warning.code ?? 'warning')
+        }
+        for (const failure of pending?.failures ?? []) {
+          hctx.logger?.warn?.('[dsh-conversation-purge] pending cleanup retry failed: entry %s (attempt %d)', failure.id, failure.attempts)
+        }
+      }
+      const runMaintenance = () => {
+        if (maintenanceRunning || disposed) return
+        maintenanceRunning = true
+        void manager.maintenance().then((report) => {
+          if (disposed) return
+          logPendingReport(report.pending)
+          if ((report.expired?.failed ?? 0) > 0) {
+            hctx.logger?.warn?.('[dsh-conversation-purge] scheduled cleanup left %d recycle-bin item(s) pending retry', report.expired.failed)
+          }
+        }).catch((error) => {
+          hctx.logger?.warn?.('[dsh-conversation-purge] scheduled maintenance failed: %s', error instanceof Error ? error.message : String(error))
+        }).finally(() => {
+          maintenanceRunning = false
         })
       }
-      void manager.retryPending().catch((error) => {
-        hctx.logger?.warn?.('[dsh-conversation-purge] pending retry failed: %s', error instanceof Error ? error.message : String(error))
-      }).finally(runScheduledCleanup)
-      const autoPurgeTimer = setInterval(runScheduledCleanup, AUTO_PURGE_INTERVAL_MS)
+      const runStartupMaintenance = () => {
+        if (maintenanceRunning || disposed) return
+        maintenanceRunning = true
+        // One fresh attempt for every queued entry per DSH start, even when
+        // earlier runs exhausted their bounded automatic retries, so fixing
+        // the underlying problem and restarting DSH recovers the queue.
+        void manager.retryPending({ force: true }).then((pending) => {
+          if (disposed) return
+          logPendingReport(pending)
+        }).catch((error) => {
+          hctx.logger?.warn?.('[dsh-conversation-purge] startup pending retry failed: %s', error instanceof Error ? error.message : String(error))
+        }).finally(() => {
+          maintenanceRunning = false
+          runMaintenance()
+        })
+      }
+      // One non-overlapping maintenance pass now (after the startup pending
+      // attempt), then every 30 seconds while DSH runs: reconcile crash
+      // leftovers, retry pending permanent deletions (bounded, backed off) and
+      // purge expired recycle-bin items.
+      runStartupMaintenance()
+      const autoPurgeTimer = setInterval(runMaintenance, AUTO_PURGE_INTERVAL_MS)
       autoPurgeTimer.unref?.()
       return () => {
+        disposed = true
         clearInterval(autoPurgeTimer)
         for (const dispose of handlers) {
           try { dispose() } catch {}

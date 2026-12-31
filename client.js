@@ -50,8 +50,8 @@ window.__ModuleLoader__.load({
         'dialog.doneTitle': 'Conversation permanently deleted',
         'dialog.doneBody': 'Deleted {n} conversation(s) and reclaimed {size}.',
         'dialog.partialTitle': 'Conversation deleted; some cleanup is pending',
-        'dialog.partialBody': '{size} was reclaimed now. Some cleanup items could not be removed yet and are queued for retry when DSH next starts.',
-        'dialog.partialRetry': 'Keep this plugin enabled so the queued cleanup can finish.',
+        'dialog.partialBody': '{size} was reclaimed now. Some cleanup items could not be removed yet and are queued for automatic retry while DSH is running.',
+        'dialog.partialRetry': 'Keep this plugin enabled so the queued cleanup can keep retrying. If it still fails after repeated attempts, check the recycle bin and quarantine notices.',
         'dialog.binSuccessTitle': 'Moved to the recycle bin',
         'dialog.binSuccessBody': 'Moved {n} conversation(s) to the recycle bin. They can be restored until {date} ({duration}); after that they are deleted permanently automatically.',
         'dialog.binPartialTitle': 'Moved to the recycle bin; some removal steps are pending',
@@ -111,6 +111,10 @@ window.__ModuleLoader__.load({
         'bin.restoreConflict': 'A conversation with the same id already exists, so it cannot be restored. Refresh and try again.',
         'bin.payloadMissing': 'The recycle-bin copy is missing; this item cannot be restored.',
         'bin.itemMissing': 'This recycle-bin item no longer exists; it may already have been restored or removed.',
+        'bin.itemDamaged': 'This recycle-bin entry has a damaged or missing manifest. It was left untouched and cannot be restored or deleted from this panel.',
+        'bin.damagedTitle': 'Quarantined entries',
+        'bin.damagedDesc': 'These entries could not be verified. They were not modified or deleted, and healthy entries are unaffected. To recover them, inspect or export the plugin data folder manually.',
+        'bin.settingDegraded': 'The stored retention setting was damaged and a backup was kept. A conservative 3650-day retention is used for new recycle-bin items until you save a new value.',
         'bin.copyFailed': 'Copying the session log back failed. The recycle-bin copy is still kept.',
         'bin.empty': 'The recycle bin is empty. Choose Delete (move to recycle bin) to keep a conversation here.',
         'bin.summary': '{n} conversation(s) · {size} of logs/cache held',
@@ -127,7 +131,7 @@ window.__ModuleLoader__.load({
         'bin.error': 'Could not read the recycle bin',
         'bin.restored': 'Restored “{title}”. You can open it from the sidebar.',
         'bin.purged': 'Permanently deleted; reclaimed {size}.',
-        'bin.purgePending': 'Some items could not be removed yet and are queued for retry.',
+        'bin.purgePending': 'Some items could not be removed yet and will be retried automatically.',
         'bin.notExpired': 'Still available until {date}.',
         'batch.desc': 'Select conversations to process. You can move them to the recycle bin or delete them permanently in one go. Derived conversations are kept by default and can be included in the confirmation dialog.',
         'batch.search': 'Search title or session ID',
@@ -176,8 +180,8 @@ window.__ModuleLoader__.load({
         'dialog.doneTitle': '对话已彻底删除',
         'dialog.doneBody': '已删除 {n} 个对话，释放 {size} 存储空间。',
         'dialog.partialTitle': '对话已删除，但仍有项目待清理',
-        'dialog.partialBody': '本次已释放 {size}；仍有部分项目暂时无法清除，已排队，将在 DSH 下次启动时自动重试。',
-        'dialog.partialRetry': '请保持此插件启用，排队的清理才能完成。',
+        'dialog.partialBody': '本次已释放 {size}；仍有部分项目暂时无法清除，已排队，将在 DSH 运行期间自动重试。',
+        'dialog.partialRetry': '请保持此插件启用，排队的清理才能继续重试。如果多次重试后仍未完成，请查看回收站和隔离提示。',
         'dialog.binSuccessTitle': '已移入回收站',
         'dialog.binSuccessBody': '已将 {n} 个对话移入回收站。在 {date} 前（保留 {duration}）可随时恢复，到期后自动彻底删除。',
         'dialog.binPartialTitle': '已移入回收站，但原位置仍有清理待完成',
@@ -237,6 +241,10 @@ window.__ModuleLoader__.load({
         'bin.restoreConflict': '已存在同一个 Session ID 的对话，无法恢复；请刷新后重试。',
         'bin.payloadMissing': '回收站里的对话副本缺失，无法恢复。',
         'bin.itemMissing': '这个回收站项目已不存在，可能已被恢复或清理。',
+        'bin.itemDamaged': '这个回收站条目的清单损坏或缺失，已原样隔离保留；无法在此面板恢复或删除。',
+        'bin.damagedTitle': '隔离的损坏条目',
+        'bin.damagedDesc': '以下条目无法校验，未被修改或删除；健康条目不受影响。如需恢复，请手动检查或导出插件数据目录。',
+        'bin.settingDegraded': '保存的保留时间已损坏并已备份；在你重新保存之前，新移入回收站的条目按保守的 3650 天保留。',
         'bin.copyFailed': '恢复时复制会话日志失败，回收站里的副本仍然保留。',
         'bin.empty': '回收站是空的。删除对话时选择「删除（移入回收站）」，就会先放到这里。',
         'bin.summary': '{n} 个对话 · 保留日志与缓存 {size}',
@@ -253,7 +261,7 @@ window.__ModuleLoader__.load({
         'bin.error': '读取回收站失败',
         'bin.restored': '已恢复对话「{title}」，可以从左侧栏打开。',
         'bin.purged': '已彻底删除，释放 {size}。',
-        'bin.purgePending': '部分项目暂时未清除，已排队重试。',
+        'bin.purgePending': '部分项目暂时未清除，将自动重试。',
         'bin.notExpired': '仍可恢复到 {date}。',
         'batch.desc': '勾选要处理的对话，可以一次移入回收站，也可以一次彻底删除。派生对话默认保留，可在下一步确认框中勾选。',
         'batch.search': '搜索标题或 Session ID',
@@ -654,6 +662,7 @@ window.__ModuleLoader__.load({
         case 'restore-conflict': return t('bin.restoreConflict')
         case 'bin-payload-missing': return t('bin.payloadMissing')
         case 'bin-item-not-found': return t('bin.itemMissing')
+        case 'bin-item-damaged': return t('bin.itemDamaged')
         case 'restore-copy-failed': return t('bin.copyFailed')
         case 'invalid-retention': return t('bin.invalid')
         default: return t('dialog.errorGeneric')
@@ -1378,6 +1387,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'cp-actions' }, h('button', { type: 'button', className: 'cp-btn', onClick: retryLocal }, t('bin.refresh'))))
         }
         const items = binData.items ?? []
+        const damaged = Array.isArray(binData.damaged) ? binData.damaged : []
         return h('div', null,
           h('div', { className: 'cp-panel-head' },
             h('div', { className: 'cp-panel-head-copy' },
@@ -1399,8 +1409,23 @@ window.__ModuleLoader__.load({
               savingSettings ? t('bin.saving') : t('bin.save'))),
           h('p', { className: 'cp-hint' }, t('bin.settingHint')),
           noticeBlock(),
+          binData.settings?.degraded === true
+            ? h('div', { className: 'cp-notice cp-notice-warn', role: 'status' }, t('bin.settingDegraded'))
+            : null,
+          damaged.length > 0
+            ? h('div', null,
+              h('div', { className: 'cp-eyebrow', style: { marginTop: '14px' } }, t('bin.damagedTitle')),
+              h('p', { className: 'cp-hint' }, t('bin.damagedDesc')),
+              h('div', { className: 'cp-list-scroll cp-bin-list', role: 'list' }, damaged.map((item) => h('div', { className: 'cp-bin-item', key: item.id, role: 'listitem' },
+                h('div', { className: 'cp-bin-copy' },
+                  h('div', { className: 'cp-bin-title' }, t('bin.itemDamaged')),
+                  h('div', { className: 'cp-session-id' }, item.id),
+                  h('div', { className: 'cp-bin-meta' }, h('span', null, typeof item.reason === 'string' ? item.reason : 'unknown'))),
+                h('div', { className: 'cp-bin-side' },
+                  h('span', { className: 'cp-bin-size' }, formatBytes(item.sizeBytes ?? 0)))))))
+            : null,
           items.length === 0
-            ? h('div', { className: 'cp-notice' }, t('bin.empty'))
+            ? (damaged.length === 0 ? h('div', { className: 'cp-notice' }, t('bin.empty')) : null)
             : h('div', { className: 'cp-list-scroll cp-bin-list', role: 'list' }, items.map((item) => h('div', { className: 'cp-bin-item', key: item.id, role: 'listitem' },
               h('div', { className: 'cp-bin-copy' },
                 h('div', { className: 'cp-bin-title', title: item.title }, item.title),
